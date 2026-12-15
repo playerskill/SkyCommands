@@ -52,12 +52,12 @@ public class ReportsCommand implements CommandExecutor {
             if (msg == null || msg.trim().isEmpty()) {
                 msg = config.getString("messages.no-permission", "%prefix% &cУ вас нет прав.");
             }
-            sender.sendMessage(color(msg));
+            sender.sendMessage(plugin.format(msg));
             return true;
         }
 
         if (args.length == 0) {
-            sender.sendMessage(color(config.getString(SECTION + ".invalid-usage", "§cНеправильно написана команда.")));
+            sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
             return true;
         }
 
@@ -65,16 +65,16 @@ public class ReportsCommand implements CommandExecutor {
 
         if (sub.equals("block")) {
             if (args.length != 3) {
-                sender.sendMessage(color(config.getString(SECTION + ".invalid-usage", "§cНеправильно написана команда.")));
+                sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
                 return true;
             }
 
             long seconds = parseTimeToSeconds(args[2]);
             if (seconds <= 0L) {
                 // Абракадабра вместо 1m/2d/1y — выводим сообщение с тем, что ввёл игрок
-                String msg = config.getString(SECTION + ".invalid-time", "§cНеверное время: %input%.")
+                String msg = config.getString(SECTION + ".invalid-time", "&cНеверное время: %input%.")
                         .replace("%input%", args[2]);
-                sender.sendMessage(color(msg));
+                sender.sendMessage(plugin.format(msg));
                 return true;
             }
 
@@ -84,7 +84,7 @@ public class ReportsCommand implements CommandExecutor {
 
         if (sub.equals("unblock")) {
             if (args.length != 2) {
-                sender.sendMessage(color(config.getString(SECTION + ".invalid-usage", "§cНеправильно написана команда.")));
+                sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
                 return true;
             }
 
@@ -93,7 +93,7 @@ public class ReportsCommand implements CommandExecutor {
         }
 
         // Неизвестная подкоманда — тоже неправильное написание команды
-        sender.sendMessage(color(config.getString(SECTION + ".invalid-usage", "§cНеправильно написана команда.")));
+        sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
         return true;
     }
 
@@ -157,14 +157,5 @@ public class ReportsCommand implements CommandExecutor {
         }
 
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
-    }
-
-    /** Переводит &-коды в §-коды и заменяет %prefix%. */
-    private String color(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String prefix = plugin.getConfig().getString("messages.prefix", "");
-        return raw.replace("%prefix%", prefix).replace('&', '§');
     }
 }
