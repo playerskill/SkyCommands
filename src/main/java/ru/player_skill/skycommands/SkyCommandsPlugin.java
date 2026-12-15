@@ -7,6 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import ru.player_skill.skycommands.command.CommandRegistry;
 import ru.player_skill.skycommands.command.LightningCommand;
+import ru.player_skill.skycommands.command.ReportsCommand;
 
 /**
  * SkyCommands — ядро игровых команд SkyGame.
@@ -23,6 +24,7 @@ public final class SkyCommandsPlugin extends JavaPlugin {
 
         registry = new CommandRegistry(this);
         registry.register(new LightningCommand(this));
+        registry.register(new ReportsCommand(this));
         registry.start();
 
         getCommand("skycommands").setExecutor(this);
