@@ -41,7 +41,7 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
 
     /** Подсказки времени для третьего аргумента /rep block. */
     private static final String[] TIME_SUGGESTIONS = {
-            "30s", "1m", "10m", "1h", "6h", "12h", "1d", "3d", "7d", "1w", "1y"
+            "30s", "10m", "1h", "1d", "1w", "1y"
     };
 
     private static final String SECTION = "commands.rep";
