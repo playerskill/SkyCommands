@@ -1,11 +1,14 @@
 package ru.player_skill.skycommands.command;
 
 import org.bukkit.Bukkit;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
 import ru.player_skill.skycommands.SkyCommandsPlugin;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,6 +21,11 @@ import java.util.regex.Pattern;
  *
  * <time> принимает форматы: 1m, 2h, 1d, 3w, 1y, 30s или просто число (секунды).
  * Перед подстановкой в конфиг-команду время переводится в секунды.
+ * Время проверяется ТОЛЬКО в block — unblock никаких дат не принимает.
+ *
+ * Строгость аргументов:
+ *  - block: ровно 3 аргумента, лишние или недостающие — ошибка invalid-usage;
+ *  - unblock: достаточно ника, лишние аргументы игнорируются.
  *
  * Команда из конфига выполняется ОТ ИМЕНИ ИГРОКА —
  * чтобы TigerReports показал ник заглушившего в чате.
@@ -26,10 +34,15 @@ import java.util.regex.Pattern;
  * Тумблер enabled, права и permission-required обрабатывает CommandRegistry
  * через базовый SkyCommand — здесь только разбор аргументов.
  */
-public class ReportsCommand extends SkyCommand {
+public class ReportsCommand extends SkyCommand implements TabCompleter {
 
     /** Число + опциональная единица времени. Абракадабра отсекается этим паттерном. */
     private static final Pattern TIME_PATTERN = Pattern.compile("^(\\d+)([smhdwy])?$", Pattern.CASE_INSENSITIVE);
+
+    /** Подсказки времени для третьего аргумента /rep block. */
+    private static final String[] TIME_SUGGESTIONS = {
+            "30s", "1m", "10m", "1h", "6h", "12h", "1d", "3d", "7d", "1w", "1y"
+    };
 
     private static final String SECTION = "commands.rep";
 
@@ -59,6 +72,17 @@ public class ReportsCommand extends SkyCommand {
 
     @Override
     public void execute(Player sender, String[] args) {
+        // Чистим аргументы: реестр режет ввод по одному пробелу, и
+        // лишний пробел в конце или двойные пробелы дают пустые элементы.
+        // Без этой очистки "/rep unblock Nick " ломается на 3 аргумента.
+        List<String> clean = new ArrayList<String>();
+        for (String arg : args) {
+            if (arg != null && !arg.trim().isEmpty()) {
+                clean.add(arg.trim());
+            }
+        }
+        args = clean.toArray(new String[clean.size()]);
+
         FileConfiguration config = plugin.getConfig();
 
         if (args.length == 0) {
@@ -69,6 +93,7 @@ public class ReportsCommand extends SkyCommand {
         String sub = args[0].toLowerCase();
 
         if (sub.equals("block")) {
+            // Строгий режим: ровно 3 аргумента
             if (args.length != 3) {
                 sendUsage(sender);
                 return;
@@ -88,7 +113,8 @@ public class ReportsCommand extends SkyCommand {
         }
 
         if (sub.equals("unblock")) {
-            if (args.length != 2) {
+            // Терпимый режим: нужен только ник, лишние аргументы игнорируем
+            if (args.length < 2) {
                 sendUsage(sender);
                 return;
             }
@@ -99,6 +125,56 @@ public class ReportsCommand extends SkyCommand {
 
         // Неизвестная подкоманда — тоже неправильное написание команды
         sendUsage(sender);
+    }
+
+    /**
+     * Таб-комплитер:
+     * 1-й аргумент  -> block / unblock
+     * 2-й аргумент  -> ники игроков онлайн
+     * 3-й аргумент  -> подсказки времени (только для block)
+     * 4-й и дальше  -> ничего не предлагаем
+     */
+    @Override
+    public List<String> onTabComplete(org.bukkit.command.CommandSender sender,
+                                      org.bukkit.command.Command command,
+                                      String alias, String[] args) {
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase();
+            List<String> result = new ArrayList<String>();
+            if ("block".startsWith(prefix)) {
+                result.add("block");
+            }
+            if ("unblock".startsWith(prefix)) {
+                result.add("unblock");
+            }
+            return result;
+        }
+
+        if (args.length == 2) {
+            // Игроки онлайн, подходящие под введённый префикс
+            String prefix = args[1].toLowerCase();
+            List<String> result = new ArrayList<String>();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (online.getName().toLowerCase().startsWith(prefix)) {
+                    result.add(online.getName());
+                }
+            }
+            return result;
+        }
+
+        if (args.length == 3 && args[0].equalsIgnoreCase("block")) {
+            String prefix = args[2].toLowerCase();
+            List<String> result = new ArrayList<String>();
+            for (String suggestion : TIME_SUGGESTIONS) {
+                if (suggestion.startsWith(prefix)) {
+                    result.add(suggestion);
+                }
+            }
+            return result;
+        }
+
+        // Четвёртый аргумент и дальше — подсказок нет
+        return new ArrayList<String>();
     }
 
     private void sendUsage(Player sender) {
