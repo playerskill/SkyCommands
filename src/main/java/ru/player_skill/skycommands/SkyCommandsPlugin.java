@@ -24,8 +24,14 @@ public final class SkyCommandsPlugin extends JavaPlugin {
 
         registry = new CommandRegistry(this);
         registry.register(new LightningCommand(this));
-        registry.register(new ReportsCommand(this));
+
+        // /rep: один экземпляр и как команда в реестре,
+        // и как таб-комплитер (подсказки block/unblock, ники, время)
+        ReportsCommand reportsCommand = new ReportsCommand(this);
+        registry.register(reportsCommand);
         registry.start();
+
+        getCommand("rep").setTabCompleter(reportsCommand);
 
         getCommand("skycommands").setExecutor(this);
 
