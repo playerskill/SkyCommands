@@ -49,6 +49,14 @@ public class ReportsCommand extends SkyCommand {
     public void reloadCustom() {
     }
 
+    /**
+     * Право по умолчанию, если в конфиге не задано commands.rep.permission.
+     */
+    @Override
+    public String defaultPermission() {
+        return "skycommands.rep";
+    }
+
     @Override
     public void execute(Player sender, String[] args) {
         FileConfiguration config = plugin.getConfig();
