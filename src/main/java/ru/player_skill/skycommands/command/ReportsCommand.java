@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * <time> принимает форматы: 1m, 2h, 1d, 3w, 1y, 30s или просто число (секунды).
  * Перед подстановкой в конфиг-команду время переводится в секунды.
  *
- * Команда из конфига выполняется ОТ ИМЕНИ ИГРОКА, а не от консоли —
+ * Команда из конфига выполняется ОТ ИМЕНИ ИГРОКА —
  * чтобы TigerReports показал ник заглушившего в чате.
  *
  * Своих сообщений об успехе нет — ответ игроку отдаёт TigerReports.
@@ -38,6 +38,15 @@ public class ReportsCommand extends SkyCommand {
     public ReportsCommand(SkyCommandsPlugin plugin) {
         super(plugin, "rep");
         this.plugin = plugin;
+    }
+
+    /**
+     * Обновление настроек команды при /skycommands reload.
+     * /rep читает конфиг напрямую при каждом вызове, поэтому
+     * кэшировать здесь нечего — оставляем пустым.
+     */
+    @Override
+    public void reloadCustom() {
     }
 
     @Override
@@ -59,6 +68,7 @@ public class ReportsCommand extends SkyCommand {
 
             long seconds = parseTimeToSeconds(args[2]);
             if (seconds <= 0L) {
+                // Абракадабра вместо 1m/2d/1y — выводим сообщение с тем, что ввёл игрок
                 String msg = config.getString(SECTION + ".invalid-time", "&cНеверное время: %input%.")
                         .replace("%input%", args[2]);
                 sender.sendMessage(plugin.format(msg));
@@ -127,7 +137,7 @@ public class ReportsCommand extends SkyCommand {
 
     /**
      * Подставляет %player% и %time% в команду из конфига и выполняет её
-     * ОТ ИМЕНИ ИГРОКА — чтобы TigerReports показал ник заглушившего в чате.
+     * от имени игрока, вызвавшего /rep.
      * timeSeconds может быть null (для unblock — там %time% не нужен).
      * Если строки в конфиге нет — пишет только в лог, игроку ничего не выводится.
      */
@@ -148,8 +158,8 @@ public class ReportsCommand extends SkyCommand {
             cmd = cmd.substring(1);
         }
 
-        // Выполняем от имени игрока: performCommand идёт через диспетчер плагинов,
-        // минуя PlayerCommandPreprocessEvent — зацикливания на /rep не будет.
+        // Выполняем от имени игрока: TigerReports проверит его права
+        // и напишет в чат ник заглушившего
         sender.performCommand(cmd);
     }
 }
