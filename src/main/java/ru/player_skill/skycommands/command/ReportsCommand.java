@@ -1,10 +1,8 @@
 package ru.player_skill.skycommands.command;
 
 import org.bukkit.Bukkit;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Player;
 
 import ru.player_skill.skycommands.SkyCommandsPlugin;
 
@@ -18,13 +16,17 @@ import java.util.regex.Pattern;
  * /rep block <player> <time>   -> выполняет commands.rep.block-command
  * /rep unblock <player>        -> выполняет commands.rep.unblock-command
  *
- * <time> пишется как <число><единица>: s, m, h, d, w, y (регистр не важен).
- * Перед подстановкой в конфиг-команду переводится в секунды.
- * Единицу можно опустить — тогда число считается секундами.
+ * <time> принимает форматы: 1m, 2h, 1d, 3w, 1y, 30s или просто число (секунды).
+ * Перед подстановкой в конфиг-команду время переводится в секунды.
  *
- * Своих сообщений об успехе нет — ответ игроку отдаёт сама команда из конфига.
+ * Команда из конфига выполняется ОТ ИМЕНИ ИГРОКА, а не от консоли —
+ * чтобы TigerReports показал ник заглушившего в чате.
+ *
+ * Своих сообщений об успехе нет — ответ игроку отдаёт TigerReports.
+ * Тумблер enabled, права и permission-required обрабатывает CommandRegistry
+ * через базовый SkyCommand — здесь только разбор аргументов.
  */
-public class ReportsCommand implements CommandExecutor {
+public class ReportsCommand extends SkyCommand {
 
     /** Число + опциональная единица времени. Абракадабра отсекается этим паттерном. */
     private static final Pattern TIME_PATTERN = Pattern.compile("^(\\d+)([smhdwy])?$", Pattern.CASE_INSENSITIVE);
@@ -34,74 +36,63 @@ public class ReportsCommand implements CommandExecutor {
     private final SkyCommandsPlugin plugin;
 
     public ReportsCommand(SkyCommandsPlugin plugin) {
+        super(plugin, "rep");
         this.plugin = plugin;
     }
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    public void execute(Player sender, String[] args) {
         FileConfiguration config = plugin.getConfig();
 
-        // Тумблер: если выключено — не перехватываем (команда "не существует" для нас)
-        if (!config.getBoolean(SECTION + ".enabled", false)) {
-            return false;
-        }
-
-        // Права: своё сообщение или общее из messages.no-permission
-        if (!sender.hasPermission(config.getString(SECTION + ".permission", "skycommands.rep"))) {
-            String msg = config.getString(SECTION + ".permission-required", "");
-            if (msg == null || msg.trim().isEmpty()) {
-                msg = config.getString("messages.no-permission", "%prefix% &cУ вас нет прав.");
-            }
-            sender.sendMessage(plugin.format(msg));
-            return true;
-        }
-
         if (args.length == 0) {
-            sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
-            return true;
+            sendUsage(sender);
+            return;
         }
 
         String sub = args[0].toLowerCase();
 
         if (sub.equals("block")) {
             if (args.length != 3) {
-                sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
-                return true;
+                sendUsage(sender);
+                return;
             }
 
             long seconds = parseTimeToSeconds(args[2]);
             if (seconds <= 0L) {
-                // Абракадабра вместо 1m/2d/1y — выводим сообщение с тем, что ввёл игрок
                 String msg = config.getString(SECTION + ".invalid-time", "&cНеверное время: %input%.")
                         .replace("%input%", args[2]);
                 sender.sendMessage(plugin.format(msg));
-                return true;
+                return;
             }
 
-            dispatchConfigCommand(SECTION + ".block-command", args[1], String.valueOf(seconds));
-            return true;
+            dispatchConfigCommand(sender, SECTION + ".block-command", args[1], String.valueOf(seconds));
+            return;
         }
 
         if (sub.equals("unblock")) {
             if (args.length != 2) {
-                sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
-                return true;
+                sendUsage(sender);
+                return;
             }
 
-            dispatchConfigCommand(SECTION + ".unblock-command", args[1], null);
-            return true;
+            dispatchConfigCommand(sender, SECTION + ".unblock-command", args[1], null);
+            return;
         }
 
         // Неизвестная подкоманда — тоже неправильное написание команды
-        sender.sendMessage(plugin.format(config.getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
-        return true;
+        sendUsage(sender);
+    }
+
+    private void sendUsage(Player sender) {
+        sender.sendMessage(plugin.format(
+                plugin.getConfig().getString(SECTION + ".invalid-usage", "&cНеправильно написана команда.")));
     }
 
     /**
      * Переводит строку вида "2d", "1h", "1m", "1y", "1w", "30s" или просто "90" в секунды.
      * Возвращает -1, если строка не подходит под формат (буквы не из списка, число с мусором).
      */
-    public long parseTimeToSeconds(String input) {
+    private long parseTimeToSeconds(String input) {
         Matcher matcher = TIME_PATTERN.matcher(input.trim());
         if (!matcher.matches()) {
             return -1L;
@@ -135,11 +126,12 @@ public class ReportsCommand implements CommandExecutor {
     }
 
     /**
-     * Подставляет %player% и %time% в команду из конфига и выполняет её от консоли.
+     * Подставляет %player% и %time% в команду из конфига и выполняет её
+     * ОТ ИМЕНИ ИГРОКА — чтобы TigerReports показал ник заглушившего в чате.
      * timeSeconds может быть null (для unblock — там %time% не нужен).
      * Если строки в конфиге нет — пишет только в лог, игроку ничего не выводится.
      */
-    private void dispatchConfigCommand(String configPath, String player, String timeSeconds) {
+    private void dispatchConfigCommand(Player sender, String configPath, String player, String timeSeconds) {
         String template = plugin.getConfig().getString(configPath);
         if (template == null || template.trim().isEmpty()) {
             Logger log = plugin.getLogger();
@@ -156,6 +148,8 @@ public class ReportsCommand implements CommandExecutor {
             cmd = cmd.substring(1);
         }
 
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+        // Выполняем от имени игрока: performCommand идёт через диспетчер плагинов,
+        // минуя PlayerCommandPreprocessEvent — зацикливания на /rep не будет.
+        sender.performCommand(cmd);
     }
 }
