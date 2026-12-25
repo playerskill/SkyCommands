@@ -32,8 +32,11 @@ commands:
   rep:
     enabled: true                                # тумблер команды
     permission: "skycommands.rep"                # право доступа
-    # permission-required: "%prefix% &cРепорты доступны только Помощникам!"  # раскомментируй для своего сообщения
-    block-command: "/reports punish %player% %time%"   # %player% — ник, %time% — секунды
-    unblock-command: "/reports stopcooldown %player%"
+    # permission-required: "%prefix% &cРепорты доступны только Помощникам!"
+    block-command: "/reports punish %player% %time%"    # первая команда при block
+    block-command-2: "/reports punish2 %player% %time%" # вторая команда при block (необязательно)
+    unblock-command: "/reports stopcooldown %player%"   # первая команда при unblock
+    unblock-command-2: "/reports stopcooldown2 %player%" # вторая команда при unblock (необязательно)
     invalid-usage: "%prefix% &cНеправильно написана команда. Использование: /rep block <Ник> <1m/1h/1d/1w/1y> или /rep unblock <Ник>"
     invalid-time: "%prefix% &cНеверное время: &6%input%&c. Примеры: 30s, 1m, 2h, 1d, 3w, 1y."
+
