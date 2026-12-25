@@ -16,19 +16,25 @@ import java.util.regex.Pattern;
 /**
  * Команда /rep — алиас команд TigerReports.
  *
- * /rep block <player> <time>   -> выполняет commands.rep.block-command
- * /rep unblock <player>        -> выполняет commands.rep.unblock-command
+ * /rep block <player> <time>   -> выполняет commands.rep.block-command,
+ *                                 затем commands.rep.block-command-2 (если задана)
+ * /rep unblock <player>        -> выполняет commands.rep.unblock-command,
+ *                                 затем commands.rep.unblock-command-2 (если задана)
  *
  * <time> принимает форматы: 1m, 2h, 1d, 3w, 1y, 30s или просто число (секунды).
- * Перед подстановкой в конфиг-команду время переводится в секунды.
+ * Перед подстановкой в конфиг-команды время переводится в секунды.
  * Время проверяется ТОЛЬКО в block — unblock никаких дат не принимает.
  *
  * Строгость аргументов:
  *  - block: ровно 3 аргумента, лишние или недостающие — ошибка invalid-usage;
  *  - unblock: достаточно ника, лишние аргументы игнорируются.
  *
- * Команда из конфига выполняется ОТ ИМЕНИ ИГРОКА —
+ * Обе команды из конфига выполняются ОТ ИМЕНИ ИГРОКА —
  * чтобы TigerReports показал ник заглушившего в чате.
+ *
+ * Вторая команда (block-command-2 / unblock-command-2) необязательна:
+ * если её нет в конфиге или она пустая — выполняется только первая.
+ * Для основной команды отсутствие строки в конфиге — ошибка (warning в лог).
  *
  * Своих сообщений об успехе нет — ответ игроку отдаёт TigerReports.
  * Тумблер enabled, права и permission-required обрабатывает CommandRegistry
@@ -108,7 +114,9 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
                 return;
             }
 
-            dispatchConfigCommand(sender, SECTION + ".block-command", args[1], String.valueOf(seconds));
+            dispatchConfigCommands(sender,
+                    new String[] { SECTION + ".block-command", SECTION + ".block-command-2" },
+                    args[1], String.valueOf(seconds));
             return;
         }
 
@@ -119,7 +127,9 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
                 return;
             }
 
-            dispatchConfigCommand(sender, SECTION + ".unblock-command", args[1], null);
+            dispatchConfigCommands(sender,
+                    new String[] { SECTION + ".unblock-command", SECTION + ".unblock-command-2" },
+                    args[1], null);
             return;
         }
 
@@ -220,30 +230,44 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
     }
 
     /**
-     * Подставляет %player% и %time% в команду из конфига и выполняет её
-     * от имени игрока, вызвавшего /rep.
+     * Подставляет %player% и %time% в команды из конфига и выполняет их
+     * по очереди от имени игрока, вызвавшего /rep.
      * timeSeconds может быть null (для unblock — там %time% не нужен).
-     * Если строки в конфиге нет — пишет только в лог, игроку ничего не выводится.
+     *
+     * configPaths[0] — основная команда: если её нет в конфиге, пишем warning в лог,
+     * игроку ничего не выводится.
+     * configPaths[1] — дополнительная команда: если её нет или она пустая,
+     * молча пропускаем — это нормальная ситуация для старых конфигов.
      */
-    private void dispatchConfigCommand(Player sender, String configPath, String player, String timeSeconds) {
-        String template = plugin.getConfig().getString(configPath);
-        if (template == null || template.trim().isEmpty()) {
-            Logger log = plugin.getLogger();
-            log.warning("Не задана команда в конфиге: " + configPath);
-            return;
-        }
+    private void dispatchConfigCommands(Player sender, String[] configPaths, String player, String timeSeconds) {
+        Logger log = plugin.getLogger();
 
-        String cmd = template.replace("%player%", player);
-        if (timeSeconds != null) {
-            cmd = cmd.replace("%time%", timeSeconds);
-        }
+        for (int i = 0; i < configPaths.length; i++) {
+            String path = configPaths[i];
+            String template = plugin.getConfig().getString(path);
 
-        if (cmd.startsWith("/")) {
-            cmd = cmd.substring(1);
-        }
+            // Дополнительная команда необязательна: нет в конфиге или пустая — пропускаем
+            if (i > 0 && (template == null || template.trim().isEmpty())) {
+                continue;
+            }
 
-        // Выполняем от имени игрока: TigerReports проверит его права
-        // и напишет в чат ник заглушившего
-        sender.performCommand(cmd);
+            if (template == null || template.trim().isEmpty()) {
+                log.warning("Не задана команда в конфиге: " + path);
+                continue;
+            }
+
+            String cmd = template.replace("%player%", player);
+            if (timeSeconds != null) {
+                cmd = cmd.replace("%time%", timeSeconds);
+            }
+
+            if (cmd.startsWith("/")) {
+                cmd = cmd.substring(1);
+            }
+
+            // Выполняем от имени игрока: TigerReports проверит его права
+            // и напишет в чат ник заглушившего
+            sender.performCommand(cmd);
+        }
     }
 }
