@@ -16,18 +16,22 @@ import java.util.regex.Pattern;
 /**
  * Команда /rep — алиас команд TigerReports.
  *
- * /rep block <player> <time>   -> выполняет commands.rep.block-command,
- *                                 затем commands.rep.block-command-2 (если задана)
- * /rep unblock <player>        -> выполняет commands.rep.unblock-command,
- *                                 затем commands.rep.unblock-command-2 (если задана)
+ * /rep block <player> <time>    -> выполняет commands.rep.block-command,
+ *                                  затем commands.rep.block-command-2 (если задана)
+ * /rep unblock <player> [time]  -> выполняет commands.rep.unblock-command,
+ *                                  затем commands.rep.unblock-command-2 (если задана)
  *
  * <time> принимает форматы: 1m, 2h, 1d, 3w, 1y, 30s или просто число (секунды).
  * Перед подстановкой в конфиг-команды время переводится в секунды.
- * Время проверяется ТОЛЬКО в block — unblock никаких дат не принимает.
+ *
+ * В block время обязательно, в unblock — необязательно:
+ *  - если время в unblock указано, оно проверяется тем же парсером;
+ *  - если не указано, %time% в командах заменяется пустой строкой.
  *
  * Строгость аргументов:
  *  - block: ровно 3 аргумента, лишние или недостающие — ошибка invalid-usage;
- *  - unblock: достаточно ника, лишние аргументы игнорируются.
+ *  - unblock: достаточно ника, третий аргумент (время) опционален,
+ *    аргументы после третьего игнорируются.
  *
  * Обе команды из конфига выполняются ОТ ИМЕНИ ИГРОКА —
  * чтобы TigerReports показал ник заглушившего в чате.
@@ -45,7 +49,7 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
     /** Число + опциональная единица времени. Абракадабра отсекается этим паттерном. */
     private static final Pattern TIME_PATTERN = Pattern.compile("^(\\d+)([smhdwy])?$", Pattern.CASE_INSENSITIVE);
 
-    /** Подсказки времени для третьего аргумента /rep block. */
+    /** Подсказки времени для третьего аргумента block и unblock. */
     private static final String[] TIME_SUGGESTIONS = {
             "30s", "10m", "1h", "1d", "1w", "1y"
     };
@@ -121,15 +125,31 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
         }
 
         if (sub.equals("unblock")) {
-            // Терпимый режим: нужен только ник, лишние аргументы игнорируем
+            // Терпимый режим: нужен ник, время опционально, лишнее игнорируем
             if (args.length < 2) {
                 sendUsage(sender);
                 return;
             }
 
+            String timeSeconds = null;
+
+            // Время указано явно — проверяем его тем же парсером.
+            // Если игрок написал время с ошибкой, сообщаем об этом
+            // и команду не выполняем: подставлять мусор в конфиг-команды нельзя.
+            if (args.length >= 3) {
+                long seconds = parseTimeToSeconds(args[2]);
+                if (seconds <= 0L) {
+                    String msg = config.getString(SECTION + ".invalid-time", "&cНеверное время: %input%.")
+                            .replace("%input%", args[2]);
+                    sender.sendMessage(plugin.format(msg));
+                    return;
+                }
+                timeSeconds = String.valueOf(seconds);
+            }
+
             dispatchConfigCommands(sender,
                     new String[] { SECTION + ".unblock-command", SECTION + ".unblock-command-2" },
-                    args[1], null);
+                    args[1], timeSeconds);
             return;
         }
 
@@ -141,7 +161,7 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
      * Таб-комплитер:
      * 1-й аргумент  -> block / unblock
      * 2-й аргумент  -> ники игроков онлайн
-     * 3-й аргумент  -> подсказки времени (только для block)
+     * 3-й аргумент  -> подсказки времени (для block и для unblock)
      * 4-й и дальше  -> ничего не предлагаем
      */
     @Override
@@ -172,7 +192,7 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
             return result;
         }
 
-        if (args.length == 3 && args[0].equalsIgnoreCase("block")) {
+        if (args.length == 3 && (args[0].equalsIgnoreCase("block") || args[0].equalsIgnoreCase("unblock"))) {
             String prefix = args[2].toLowerCase();
             List<String> result = new ArrayList<String>();
             for (String suggestion : TIME_SUGGESTIONS) {
@@ -232,7 +252,9 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
     /**
      * Подставляет %player% и %time% в команды из конфига и выполняет их
      * по очереди от имени игрока, вызвавшего /rep.
-     * timeSeconds может быть null (для unblock — там %time% не нужен).
+     *
+     * timeSeconds может быть null (unblock без времени) — тогда %time%
+     * заменяется пустой строкой, чтобы сырой плейсхолдер не уехал в команду.
      *
      * configPaths[0] — основная команда: если её нет в конфиге, пишем warning в лог,
      * игроку ничего не выводится.
@@ -257,9 +279,7 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
             }
 
             String cmd = template.replace("%player%", player);
-            if (timeSeconds != null) {
-                cmd = cmd.replace("%time%", timeSeconds);
-            }
+            cmd = cmd.replace("%time%", timeSeconds == null ? "" : timeSeconds);
 
             if (cmd.startsWith("/")) {
                 cmd = cmd.substring(1);
