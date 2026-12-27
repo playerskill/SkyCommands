@@ -33,11 +33,13 @@ import java.util.regex.Pattern;
  *  - unblock: достаточно ника, третий аргумент (время) опционален,
  *    аргументы после третьего игнорируются.
  *
- * Обе команды из конфига выполняются ОТ ИМЕНИ ИГРОКА —
+ * Первая команда из конфига выполняется ОТ ИМЕНИ ИГРОКА —
  * чтобы TigerReports показал ник заглушившего в чате.
  *
- * Вторая команда (block-command-2 / unblock-command-2) необязательна:
- * если её нет в конфиге или она пустая — выполняется только первая.
+ * Вторая команда (block-command-2 / unblock-command-2) выполняется
+ * ОТ ИМЕНИ КОНСОЛИ — служебные команды вроде LuckPerms выполняются
+ * с полными правами независимо от того, кто вызвал /rep.
+ * Если второй команды нет в конфиге или она пустая — выполняется только первая.
  * Для основной команды отсутствие строки в конфиге — ошибка (warning в лог).
  *
  * Своих сообщений об успехе нет — ответ игроку отдаёт TigerReports.
@@ -250,8 +252,11 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
     }
 
     /**
-     * Подставляет %player% и %time% в команды из конфига и выполняет их
-     * по очереди от имени игрока, вызвавшего /rep.
+     * Подставляет %player% и %time% в команды из конфига и выполняет их по очереди:
+     *  - configPaths[0] — от имени игрока (TigerReports проверит права
+     *    и напишет в чат ник заглушившего);
+     *  - configPaths[1] — от имени консоли (LuckPerms и прочие служебные
+     *    команды не зависят от прав вызвавшего).
      *
      * timeSeconds может быть null (unblock без времени) — тогда %time%
      * заменяется пустой строкой, чтобы сырой плейсхолдер не уехал в команду.
@@ -285,9 +290,32 @@ public class ReportsCommand extends SkyCommand implements TabCompleter {
                 cmd = cmd.substring(1);
             }
 
-            // Выполняем от имени игрока: TigerReports проверит его права
-            // и напишет в чат ник заглушившего
-            sender.performCommand(cmd);
+            if (i == 0) {
+                // Основная команда — от имени игрока: TigerReports проверит его права
+                // и напишет в чат ник заглушившего
+                sender.performCommand(cmd);
+            } else {
+                // Вторая команда — от имени консоли
+                runAsConsole(cmd);
+            }
+        }
+    }
+
+    /**
+     * Выполняет команду от имени консоли сервера.
+     * dispatchCommand нельзя звать из асинхронного потока, поэтому,
+     * если мы не в основном потоке, переносим выполнение в него.
+     */
+    private void runAsConsole(final String cmd) {
+        if (Bukkit.isPrimaryThread()) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+        } else {
+            Bukkit.getScheduler().runTask(plugin, new Runnable() {
+                @Override
+                public void run() {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+                }
+            });
         }
     }
 }
